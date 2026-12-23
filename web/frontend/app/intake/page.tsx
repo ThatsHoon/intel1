@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import { getPatients, Patient, addVisit, getMe, submitIntake } from "@/lib/api";
 import type { Role } from "@/lib/auth";
+import { DEMO } from "@/lib/demo";
 import { today, IntakeFields, prefillFromVisit } from "@/components/IntakeForm";
 
 function IntakeInner() {
@@ -43,7 +44,7 @@ function IntakeInner() {
 
   /* QR 경유 진입 시 새 환자 스캔 감지 → 해당 환자 문진표로 자동 전환 */
   useEffect(() => {
-    if (!qrPid) return;
+    if (!qrPid || DEMO) return;
     let initialized = false;
     let currentPid = qrPid;
 
@@ -93,7 +94,7 @@ function IntakeInner() {
         setSaved("ok");
         setForm({ 방문일: today(), 진료과: patient?.["주 진료과"] || "" });
         // QR 경유로 왔으면 저장 후 대기 화면으로 복귀
-        if (qrPid) setTimeout(() => { window.location.href = "/display"; }, 1500);
+        if (qrPid) setTimeout(() => { router.push("/display"); }, 1500);
       } else {
         setSaved("err");
       }

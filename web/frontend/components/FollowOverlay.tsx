@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { API_BASE } from "@/lib/api";
+import { openStream } from "@/lib/api";
 import { nearestArrival, type ArrivalTarget, type Pt } from "@/lib/follow";
 import { returnHome } from "@/lib/followActions";
 
@@ -25,7 +25,7 @@ export default function FollowOverlay({ active, ns, targets, dock, onExit, start
   // onopen 콜백에서 상태 초기화 → 비동기 컨텍스트이므로 set-state-in-effect 위반 없음.
   useEffect(() => {
     if (!active) return;
-    const es = new EventSource(`${API_BASE}/api/stream`, { withCredentials: true });
+    const es = openStream("/api/stream");
     es.onopen = () => {
       setPhase("following");
       prevKey.current = null;

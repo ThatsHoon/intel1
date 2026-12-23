@@ -1,4 +1,5 @@
 "use client";
+import { DEMO } from "@/lib/demo";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   getRooms, getPatient, pushMission, verifyIdentify, setIntakeStatus,
@@ -244,7 +245,14 @@ export default function RoundsIntakeOverlay({ active, ns, stops, dock, onExit }:
             {assigned.name ? `${assigned.name}님,` : ""}<br />QR 코드를 인식해주세요
           </div>
           <div className="text-white/60 mt-2">{stop?.label} · 남은 시간 {secs}s</div>
-          <div className="mt-5"><QrScanner active onScan={onScan} /></div>
+          <div className="mt-5">
+            {DEMO ? (
+              <button onClick={() => onScan(assigned.pid)}
+                className="px-6 py-3 rounded-xl bg-white text-[#0b1f1d] font-semibold text-[15px]">
+                데모: 환자 QR을 비춘 것으로 진행
+              </button>
+            ) : <QrScanner active onScan={onScan} />}
+          </div>
           {warn && <div className="mt-4 rounded-xl bg-red-500/20 border border-red-400/40 px-4 py-3 text-red-100 font-semibold">⚠ {warn}</div>}
           <button onClick={onAbsentBtn}
             className="mt-6 px-6 py-3 rounded-xl bg-white/15 hover:bg-white/25 font-semibold text-[15px]">

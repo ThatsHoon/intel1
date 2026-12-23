@@ -1,9 +1,9 @@
 "use client";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { getMe, logout } from "@/lib/api";
-import { NAV_ROLES, roleAtLeast, ROLE_LABEL, landingFor, type Role } from "@/lib/auth";
+import { NAV_ROLES, roleAtLeast, ROLE_LABEL, type Role } from "@/lib/auth";
 
 const NAV = [
   { href: "/", label: "홈", sub: "메뉴", icon: HomeIcon, exact: true },
@@ -22,6 +22,7 @@ export default function Sidebar({
   onCloseMobile: () => void; onToggleCollapse: () => void;
 }) {
   const path = usePathname();
+  const router = useRouter();
   const [role, setRole] = useState<Role>("patient");
   useEffect(() => { getMe().then((m) => setRole(m.role)).catch(() => setRole("patient")); }, [path]);
   const visibleNav = NAV.filter(({ href }) => roleAtLeast(role, NAV_ROLES[href] ?? "admin"));
@@ -98,10 +99,12 @@ export default function Sidebar({
           )}
           {!collapsed && (
             role === "patient" ? (
-              <a href={`/login?next=${encodeURIComponent(path)}`}
-                className="text-[11.5px] font-semibold text-teal-600 bg-teal-soft border border-teal/30 rounded-lg px-2.5 py-1 hover:border-teal">로그인</a>
+              <Link href={`/login?next=${encodeURIComponent(path)}`}
+                className="text-[11.5px] font-semibold text-teal-600 bg-teal-soft border border-teal/30 rounded-lg px-2.5 py-1 hover:border-teal">로그인</Link>
             ) : (
-              <button onClick={async () => { await logout(); setRole("patient"); window.location.href = landingFor("patient"); }}
+              // 로그아웃 → 접속 등급 선택(로그인) 화면. router 사용 → basePath(/intel1-ui) 자동 반영
+              // (window.location.href 절대경로는 basePath 무시 → /intake 404 버그였음)
+              <button onClick={async () => { await logout(); setRole("patient"); router.replace("/login"); }}
                 className="text-[11.5px] font-semibold text-ink-2 bg-surface-2 border border-line rounded-lg px-2.5 py-1 hover:border-ink-3">로그아웃</button>
             )
           )}

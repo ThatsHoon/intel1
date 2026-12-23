@@ -1,9 +1,9 @@
-import { saveMode, pushMission, API_BASE } from "@/lib/api";
+import { saveMode, pushMission, openStream } from "@/lib/api";
 
 // ns 로봇의 dock.is_docked 가 want이 될 때까지 SSE로 대기. 타임아웃 시 resolve(false).
 export function waitDockState(ns: string, want: boolean, timeoutMs = 20000): Promise<boolean> {
   return new Promise((resolve) => {
-    const es = new EventSource(`${API_BASE}/api/stream`, { withCredentials: true });
+    const es = openStream("/api/stream");
     let done = false;
     const finish = (ok: boolean) => {
       if (done) return;

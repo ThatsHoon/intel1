@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { getPatient, setDisplayPatient, type Patient } from "@/lib/api";
 import { useQrScanner } from "@/lib/useQrScanner";
 
@@ -7,6 +8,7 @@ const PID_RE = /^P-\d{4}-\d{4}$/;
 const COOLDOWN_MS = 3000;       // 같은 QR 연속 스캔 방지 (ms)
 
 export default function QrPage() {
+  const router = useRouter();
   const cooldownRef = useRef<number>(0); // 마지막 스캔 성공 시각
   const scanningRef = useRef(false);
 
@@ -45,14 +47,14 @@ export default function QrPage() {
       setLastPid(raw);
       setLastPatient(p);
       await setDisplayPatient(raw);
-      window.location.href = `/intake?pid=${raw}`;   // 카트 iPad 단일 화면 흐름
+      router.push(`/intake?pid=${raw}`);   // 카트 iPad 단일 화면 흐름
     } catch (e) {
       setSendErr(String(e));
     } finally {
       setSending(false);
       scanningRef.current = false;
     }
-  }, []);
+  }, [router]);
 
   const { videoRef, camOn, camErr, camInfo, start: startCam } = useQrScanner(onDecode);
 

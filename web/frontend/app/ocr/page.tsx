@@ -7,6 +7,7 @@ import {
 } from "@/lib/api";
 import { NURSE_CART_NS } from "@/lib/config";
 import { decideQr } from "@/lib/ocrQr";
+import { DEMO } from "@/lib/demo";
 
 const PID_RE = /^P-\d{4}-\d{4}$/;
 const QR_COOLDOWN_MS = 3000;
@@ -143,6 +144,7 @@ export default function OcrPage() {
 
   /* 진입 시 웹캠 자동 ON, 페이지 이탈(언마운트) 시 자동 OFF */
   useEffect(() => {
+    if (DEMO) return;             // 데모는 카메라를 쓰지 않는다
     startCam();
     return () => { stopCam(); };
   }, [startCam, stopCam]);
@@ -175,25 +177,9 @@ export default function OcrPage() {
     }
   }, [camOn]);
 
-  /* QR 환자 확인 스캔 — jsQR 디코드 → decideQr 판정. complete면 confirmInjection 으로 DB 확정. */
-  const scanQr = useCallback(async () => {
-    const v = videoRef.current;
-    if (!v || !camOn || !v.videoWidth || !v.videoHeight) return;
+  /* QR 값 판정 — jsQR 디코드 → decideQr 판정. complete면 confirmInjection 으로 DB 확정. */
+  const handleQr = useCallback(async (raw: string) => {
     if (qrConfirmingRef.current) return;
-
-    const canvas = document.createElement("canvas");
-    canvas.width = v.videoWidth;
-    canvas.height = v.videoHeight;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.drawImage(v, 0, 0);
-    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-
-    const { default: jsQR } = await import("jsqr");
-    const code = jsQR(imageData.data, imageData.width, imageData.height);
-    if (!code) return;
-
-    const raw = code.data.trim();
     setQrRaw(raw);
     if (!PID_RE.test(raw)) return;
 
@@ -230,7 +216,28 @@ export default function OcrPage() {
       setQrConfirming(false);
       qrConfirmingRef.current = false;
     }
-  }, [camOn, lockedPid, injections, patients]);
+  }, [lockedPid, injections, patients]);
+
+  /* QR 환자 확인 스캔 — 카메라 화면을 jsQR 로 디코드 */
+  const scanQr = useCallback(async () => {
+    const v = videoRef.current;
+    if (!v || !camOn || !v.videoWidth || !v.videoHeight) return;
+    if (qrConfirmingRef.current) return;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = v.videoWidth;
+    canvas.height = v.videoHeight;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.drawImage(v, 0, 0);
+    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+
+    const { default: jsQR } = await import("jsqr");
+    const code = jsQR(imageData.data, imageData.width, imageData.height);
+    if (!code) return;
+
+    await handleQr(code.data.trim());
+  }, [camOn, handleQr]);
 
   /* QR 모드 인터벌(300ms) */
   useEffect(() => {
@@ -396,7 +403,19 @@ export default function OcrPage() {
               </button>
             </div>
 
-            {!camOn ? (
+            {DEMO ? (
+              <button
+                onClick={() => {
+                  if (ocrMode === "qr") { handleQr(lockedPid || pid); return; }
+                  const name = selectedInj?.약품명 ?? "";
+                  setOcrText(name); verifyWith(name);
+                }}
+                disabled={!pid || verifying}
+                className="w-full rounded-xl border-2 border-dashed border-line py-10 text-ink-3 text-sm enabled:hover:border-teal enabled:hover:text-teal transition-colors flex flex-col items-center gap-2">
+                <CameraIcon big />
+                <span>{!pid ? "먼저 환자를 선택하세요" : ocrMode === "qr" ? "데모: 환자 QR을 비춘 것으로 진행" : "데모: 약품 라벨을 비춘 것으로 진행"}</span>
+              </button>
+            ) : !camOn ? (
               <button onClick={startCam}
                 className="w-full rounded-xl border-2 border-dashed border-line py-10 text-ink-3 text-sm hover:border-teal hover:text-teal transition-colors flex flex-col items-center gap-2">
                 <CameraIcon big />
@@ -429,7 +448,7 @@ export default function OcrPage() {
             )}
 
             {/* QR 환자 확인 상태/결과 */}
-            {camOn && ocrMode === "qr" && (
+            {(camOn || DEMO) && ocrMode === "qr" && (
               <div className="mt-3 flex flex-col gap-2">
                 {!qrResult && (
                   <div className="flex items-center gap-2 rounded-xl border border-teal/30 bg-teal-soft px-4 py-2.5 text-sm">

@@ -1,6 +1,6 @@
 // 환자 CS 챗봇 — 병원 안내 로봇 "메디". heo/kiosk.html 의 안내 챗봇을 이식.
 // 시스템 프롬프트(페르소나)는 백엔드(/api/cs_chat)가 언어별로 보유 — 여기선 UI 문자열만.
-import { API_BASE } from "./api";
+import { apiFetch } from "./api";
 
 export type Lang = "ko" | "en" | "zh" | "ja";
 export const LANGS: { code: Lang; label: string }[] = [
@@ -105,7 +105,7 @@ export const UI_TEXT: Record<Lang, Strings> = {
 /** 대화 이력 + 언어(+세션ID) → 백엔드(Ollama 프록시) → 봇 답변. 실패 시 throw.
     session_id 는 백엔드가 cs_chat 로그를 세션별로 누적하는 키(staff 뷰어용). */
 export async function askCsBot(messages: CsMsg[], lang: Lang, sessionId: string): Promise<string> {
-  const r = await fetch(`${API_BASE}/api/cs_chat`, {
+  const r = await apiFetch(`/api/cs_chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ messages, lang, session_id: sessionId }),
@@ -125,7 +125,7 @@ export type CsSession = {
 
 /** CS 챗봇 전체 대화 세션(최신순) — staff+ 전용(/api/cs_logs). */
 export async function getCsLogs(): Promise<CsSession[]> {
-  const r = await fetch(`${API_BASE}/api/cs_logs`, { cache: "no-store", credentials: "include" });
+  const r = await apiFetch(`/api/cs_logs`, { cache: "no-store", credentials: "include" });
   if (!r.ok) throw new Error(`/api/cs_logs → ${r.status}`);
   const data = (await r.json()) as { sessions?: CsSession[] };
   return data.sessions ?? [];

@@ -1,18 +1,28 @@
 // 백엔드(Flask) 호출 헬퍼.
 // NEXT_PUBLIC_API_BASE 미설정 → dev 기본 :5000. ""(빈문자열) → 같은 오리진(/api, 프로덕션 터널).
 import type { Role } from "@/lib/auth";
+import { DEMO, demoFetch, demoStream, type EventStream } from "@/lib/demo";
 
 const _envBase = process.env.NEXT_PUBLIC_API_BASE;
 export const API_BASE = _envBase === undefined ? "http://localhost:5000" : _envBase;
 
+/** 백엔드 호출은 모두 여기를 지난다. 전시용 빌드에서는 브라우저 안 데모 서버가 답한다. */
+export function apiFetch(path: string, init?: RequestInit): Promise<Response> {
+  return DEMO ? demoFetch(path, init) : fetch(`${API_BASE}${path}`, init);
+}
+export function openStream(path: string): EventStream {
+  return DEMO ? demoStream(path) : new EventSource(`${API_BASE}${path}`, { withCredentials: true });
+}
+export const mapPngUrl = () => (DEMO ? "/intel1-ui/ward-map.png" : `${API_BASE}/api/map.png?t=${Date.now()}`);
+
 async function getJSON<T>(path: string): Promise<T> {
-  const r = await fetch(`${API_BASE}${path}`, { cache: "no-store", credentials: "include" });
+  const r = await apiFetch(`${path}`, { cache: "no-store", credentials: "include" });
   if (!r.ok) throw new Error(`${path} → ${r.status}`);
   return r.json();
 }
 
 export async function login(password: string): Promise<Role | null> {
-  const r = await fetch(`${API_BASE}/api/login`, {
+  const r = await apiFetch(`/api/login`, {
     method: "POST", credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ password }),
@@ -24,7 +34,7 @@ export async function login(password: string): Promise<Role | null> {
 
 export async function getMe(): Promise<{ authed: boolean; role: Role }> {
   try {
-    const r = await fetch(`${API_BASE}/api/me`, { cache: "no-store", credentials: "include" });
+    const r = await apiFetch(`/api/me`, { cache: "no-store", credentials: "include" });
     if (!r.ok) return { authed: false, role: "patient" };
     return await r.json();
   } catch {
@@ -33,7 +43,7 @@ export async function getMe(): Promise<{ authed: boolean; role: Role }> {
 }
 
 export async function submitIntake(payload: { name: string; room?: string; sections: Record<string, unknown> }) {
-  const r = await fetch(`${API_BASE}/api/intake`, {
+  const r = await apiFetch(`/api/intake`, {
     method: "POST", credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -45,7 +55,7 @@ export async function submitIntake(payload: { name: string; room?: string; secti
 export async function logout() {
   // 로그인과 동일 오리진(Flask)으로 — Flask set_cookie 와 같은 속성으로 delete_cookie 해야
   // intel_auth 가 실제로 지워진다. (Next 자체 라우트로 지우면 다른 오리진이라 안 지워짐 → 즉시 재로그인 버그)
-  await fetch(`${API_BASE}/api/logout`, { method: "POST", credentials: "include" }).catch(() => {});
+  await apiFetch(`/api/logout`, { method: "POST", credentials: "include" }).catch(() => {});
 }
 
 export type Patient = {
@@ -101,7 +111,7 @@ export const getRooms = () => getJSON<Record<string, unknown>>("/api/rooms");
 export const getMapMeta = () => getJSON<MapMeta>("/api/map");
 
 export async function saveMode(action: "start" | "stop" | "clear", mode: string, params?: Record<string, unknown>) {
-  const r = await fetch(`${API_BASE}/api/mode`, {
+  const r = await apiFetch(`/api/mode`, {
     method: "POST", credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ action, mode, params: params || {} }),
@@ -111,7 +121,7 @@ export async function saveMode(action: "start" | "stop" | "clear", mode: string,
 
 // ── 순회 문진 회차 플래그 ────────────────────────────────────────────────────
 export async function resetIntakeRound(): Promise<{ ok: boolean; count: number }> {
-  const r = await fetch(`${API_BASE}/api/patrol/reset`, {
+  const r = await apiFetch(`/api/patrol/reset`, {
     method: "POST", credentials: "include",
   });
   if (!r.ok) throw new Error(`/api/patrol/reset → ${r.status}`);
@@ -119,7 +129,7 @@ export async function resetIntakeRound(): Promise<{ ok: boolean; count: number }
 }
 
 export async function markIntakeDone(pid: string): Promise<{ ok: boolean }> {
-  const r = await fetch(`${API_BASE}/api/patrol/intake-done`, {
+  const r = await apiFetch(`/api/patrol/intake-done`, {
     method: "POST", credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ pid }),
@@ -136,7 +146,7 @@ export const getPatrolPhase = (ns: string) =>
 
 // 정차 종료(문진/부재중) → 로봇이 다음 병상(또는 복귀)으로 진행하도록 신호.
 export async function sendPatrolAdvance(ns: string): Promise<{ ok: boolean }> {
-  const r = await fetch(`${API_BASE}/api/patrol/advance`, {
+  const r = await apiFetch(`/api/patrol/advance`, {
     method: "POST", credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ns }),
@@ -145,7 +155,7 @@ export async function sendPatrolAdvance(ns: string): Promise<{ ok: boolean }> {
 }
 
 export async function startPatrol(ns: string, body: { stops: unknown[]; home: unknown }) {
-  const r = await fetch(`${API_BASE}/api/patrol/start`, {
+  const r = await apiFetch(`/api/patrol/start`, {
     method: "POST", credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ns, ...body }),
@@ -157,7 +167,7 @@ export type MapMeta = { available: boolean; resolution?: number; origin?: number
 
 // 문진 입력 → 새 외래방문 기록 추가(visits[0]에 prepend, 최근 생체징후도 갱신)
 export async function addVisit(pid: string, data: Record<string, unknown>) {
-  const r = await fetch(`${API_BASE}/api/patients/${pid}/visits`, {
+  const r = await apiFetch(`/api/patients/${pid}/visits`, {
     method: "POST", credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(data),
@@ -170,7 +180,7 @@ export async function updatePatient(
   pid: string,
   patch: { info?: Record<string, unknown>; vitals?: Record<string, unknown> },
 ): Promise<Patient> {
-  const r = await fetch(`${API_BASE}/api/patients/${pid}`, {
+  const r = await apiFetch(`/api/patients/${pid}`, {
     method: "PUT", credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(patch),
@@ -190,7 +200,7 @@ export async function pushMission(
   ns: string, action: string,
   params?: Record<string, unknown>, mode?: string,
 ) {
-  const r = await fetch(`${API_BASE}/api/robots/${ns}/missions`, {
+  const r = await apiFetch(`/api/robots/${ns}/missions`, {
     method: "POST", credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ action, params: params || {}, mode }),
@@ -201,7 +211,7 @@ export async function pushMission(
 export const getMissions = (ns: string) => getJSON<{ missions: Mission[] }>(`/api/robots/${ns}/missions`);
 
 export async function clearMissions(ns: string) {
-  const r = await fetch(`${API_BASE}/api/robots/${ns}/missions/clear`, {
+  const r = await apiFetch(`/api/robots/${ns}/missions/clear`, {
     method: "POST", credentials: "include",
   });
   return r.json() as Promise<{ ok: boolean; error?: string }>;
@@ -214,7 +224,7 @@ export type RobotHealth = {
 export const getRobotsHealth = () => getJSON<Record<string, RobotHealth>>("/api/robots/health");
 
 export async function cameraRequest(ns: string, on: boolean) {
-  await fetch(`${API_BASE}/api/camera/${ns}/request`, {
+  await apiFetch(`/api/camera/${ns}/request`, {
     method: "POST", credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ on }),
@@ -224,7 +234,7 @@ export async function cameraRequest(ns: string, on: boolean) {
 export async function ocr(blob: Blob): Promise<{ text: string }> {
   const fd = new FormData();
   fd.append("image", blob, "capture.png");
-  const r = await fetch(`${API_BASE}/api/ocr`, { method: "POST", credentials: "include", body: fd });
+  const r = await apiFetch(`/api/ocr`, { method: "POST", credentials: "include", body: fd });
   if (!r.ok) throw new Error(`/api/ocr → ${r.status}`);
   return r.json();
 }
@@ -241,7 +251,7 @@ export type NurseCartPhase =
 
 /** 회진 시작 (staff) — 시나리오 B 전체(약품실→OCR→추종→홈 복귀·도킹). */
 export async function startRound(ns: string): Promise<{ ok: boolean }> {
-  const r = await fetch(`${API_BASE}/api/nurse_cart/start`, {
+  const r = await apiFetch(`/api/nurse_cart/start`, {
     method: "POST", credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ns }),
@@ -252,7 +262,7 @@ export async function startRound(ns: string): Promise<{ ok: boolean }> {
 
 /** OCR 완료 (staff) — 로봇: 약품실 입구 이동 후 간호사 추종 시작. */
 export async function nurseCartOcrDone(ns: string): Promise<{ ok: boolean }> {
-  const r = await fetch(`${API_BASE}/api/nurse_cart/ocr_done`, {
+  const r = await apiFetch(`/api/nurse_cart/ocr_done`, {
     method: "POST", credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ns }),
@@ -263,7 +273,7 @@ export async function nurseCartOcrDone(ns: string): Promise<{ ok: boolean }> {
 
 /** 회진 종료 (staff) — 로봇: 추종 중지 후 홈 복귀·도킹. */
 export async function nurseCartRoundDone(ns: string): Promise<{ ok: boolean }> {
-  const r = await fetch(`${API_BASE}/api/nurse_cart/round_done`, {
+  const r = await apiFetch(`/api/nurse_cart/round_done`, {
     method: "POST", credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ns }),
@@ -295,7 +305,7 @@ export const getDisplayPatient = () =>
   getJSON<{ pid: string }>("/api/display/current");
 
 export async function setDisplayPatient(pid: string): Promise<{ ok: boolean; pid: string }> {
-  const r = await fetch(`${API_BASE}/api/display/current`, {
+  const r = await apiFetch(`/api/display/current`, {
     method: "POST", credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ pid }),
@@ -317,7 +327,7 @@ export type VerifyResult = {
 };
 
 export async function verifyIdentify(pid: string, room?: string): Promise<VerifyResult> {
-  const r = await fetch(`${API_BASE}/api/identify/verify`, {
+  const r = await apiFetch(`/api/identify/verify`, {
     method: "POST", credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ pid, room: room ?? "" }),
@@ -331,7 +341,7 @@ export const getExpected = () =>
 
 // 순회 문진 결과 기록. status: 'done'(문진완료) | 'absent'(부재중).
 export async function setIntakeStatus(pid: string, status: "done" | "absent") {
-  const r = await fetch(`${API_BASE}/api/patients/${pid}/intake_status`, {
+  const r = await apiFetch(`/api/patients/${pid}/intake_status`, {
     method: "POST", credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ status }),
@@ -347,7 +357,7 @@ export async function verifyInjection(
   ocr_text: string,
   prescription: string,
 ): Promise<{ ok: boolean; match: boolean; status: string; reason: string }> {
-  const r = await fetch(`${API_BASE}/api/patients/${pid}/injections/${inj_id}/verify`, {
+  const r = await apiFetch(`/api/patients/${pid}/injections/${inj_id}/verify`, {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
@@ -361,7 +371,7 @@ export async function confirmInjection(
   pid: string,
   inj_id: string,
 ): Promise<{ ok: boolean; status: string }> {
-  const r = await fetch(`${API_BASE}/api/patients/${pid}/injections/${inj_id}/confirm`, {
+  const r = await apiFetch(`/api/patients/${pid}/injections/${inj_id}/confirm`, {
     method: "POST",
     credentials: "include",
   });

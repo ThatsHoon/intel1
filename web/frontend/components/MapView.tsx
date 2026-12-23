@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { API_BASE, AmrSnapshot, getAmrs, getRooms, saveMode, getMapMeta, MapMeta, pushMission, getTargets, GotoTarget } from "@/lib/api";
+import { mapPngUrl, openStream, AmrSnapshot, getAmrs, getRooms, saveMode, getMapMeta, MapMeta, pushMission, getTargets, GotoTarget } from "@/lib/api";
 import { modeOf } from "@/lib/modes";
 import { PRIMARY_NS, SECONDARY_NS } from "@/lib/config";
 import { robotHome } from "@/lib/telemetry";
@@ -39,12 +39,12 @@ export default function MapView({ embedded = false, ns: nsProp, amrs: amrsProp, 
       if (m.available) {
         const img = new Image();
         img.onload = () => { mapImg.current = img; setMapReady((n) => n + 1); };
-        img.src = `${API_BASE}/api/map.png?t=${Date.now()}`;
+        img.src = mapPngUrl();
       }
     }).catch(() => {});
     if (amrsProp) return;                   // controlled: 콘솔이 amrs/SSE 제공
     getAmrs().then(setAmrs).catch(() => {});
-    const es = new EventSource(`${API_BASE}/api/stream`, { withCredentials: true });
+    const es = openStream("/api/stream");
     es.onopen = () => setLive(true);
     es.onerror = () => setLive(false);
     es.onmessage = (e) => {

@@ -1,16 +1,27 @@
 "use client";
 import { useEffect, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import Sidebar from "./Sidebar";
 import CsChatWidget from "./CsChatWidget";
 import { getMe } from "@/lib/api";
-import type { Role } from "@/lib/auth";
+import { landingFor, requiredRoleForRoute, roleAtLeast, type Role } from "@/lib/auth";
+import { DEMO } from "@/lib/demo";
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [role, setRole] = useState<Role>("patient");
   const path = usePathname();
+  const router = useRouter();
+  // 정적 빌드에는 middleware.ts 가 없어 같은 규칙을 여기서 적용한다. 확인 전에는 화면을 그리지 않는다.
+  const [allowedPath, setAllowedPath] = useState<string | null>(DEMO ? null : path);
+  useEffect(() => {
+    if (!DEMO) return;
+    getMe().then(({ role: r }) => {
+      if (path === "/login" || roleAtLeast(r, requiredRoleForRoute(path))) setAllowedPath(path);
+      else router.replace(r === "patient" ? "/login" : landingFor(r));
+    });
+  }, [path, router]);
 
   // 역할별 사이트 테마: 의료진=골드/옐로, 관리자=그레이 (html[data-role] → globals.css 토큰 override)
   useEffect(() => { getMe().then((m) => setRole(m.role)).catch(() => setRole("patient")); }, [path]);
@@ -29,6 +40,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   // 라우트 이동 시 모바일 드로어 닫기
   useEffect(() => { setMobileOpen(false); }, [path]);
+
+  if (DEMO && allowedPath !== path) return null;
 
   // 로그인·디스플레이 페이지는 사이드바/크롬 없이 단독 렌더
   if (path === "/login" || path === "/display") return <>{children}</>;

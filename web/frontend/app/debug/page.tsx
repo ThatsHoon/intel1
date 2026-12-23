@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { API_BASE, getAmrs, AmrSnapshot } from "@/lib/api";
+import { openStream, getAmrs, AmrSnapshot } from "@/lib/api";
 import { snapAgeMs, isLive } from "@/lib/telemetry";
 import { PRIMARY_NS, SECONDARY_NS } from "@/lib/config";
 import UPlotChart from "@/components/UPlotChart";
@@ -25,7 +25,7 @@ export default function DebugPage() {
   useEffect(() => {
     getAmrs().then((a) => { snaps.current = { ...snaps.current, ...a }; }).catch(() => {});
 
-    const es = new EventSource(`${API_BASE}/api/stream`, { withCredentials: true });
+    const es = openStream("/api/stream");
     es.onopen = () => setLive(true);
     es.onerror = () => setLive(false);
     es.onmessage = (e) => {
@@ -45,7 +45,7 @@ export default function DebugPage() {
       } catch {}
     };
 
-    const ea = new EventSource(`${API_BASE}/api/alerts`, { withCredentials: true });
+    const ea = openStream("/api/alerts");
     ea.onmessage = (e) => {
       try { setAlerts((p) => [{ ...JSON.parse(e.data) }, ...p].slice(0, 50)); } catch {}
     };

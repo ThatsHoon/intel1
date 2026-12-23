@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
+import { DEMO } from "@/lib/demo";
 
 const POLL_MS = 2000;
 
@@ -11,6 +12,7 @@ export default function DisplayPage() {
 
   /* Firebase 폴링 ①QR 스캔 → 문진표 이동 ②nurse_cart 약품실 도착 → 로그인(+/ocr 리디렉트) */
   useEffect(() => {
+    if (DEMO) return;               // 다른 기기의 QR 스캔을 기다리는 화면이라 데모에서는 할 일이 없다
     let pidInitialized = false;
 
     async function poll() {

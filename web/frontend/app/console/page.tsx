@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { API_BASE, getAmrs, AmrSnapshot, getMissions, Mission, getTargets, GotoTarget, pushMission, saveMode } from "@/lib/api";
+import { openStream, getAmrs, AmrSnapshot, getMissions, Mission, getTargets, GotoTarget, pushMission, saveMode } from "@/lib/api";
 import { snapAgeMs, isLive } from "@/lib/telemetry";
 import { PRIMARY_NS, SECONDARY_NS } from "@/lib/config";
 import MapView from "@/components/MapView";
@@ -54,7 +54,7 @@ export default function ConsolePage() {
   // ── 단일 SSE 스트림(텔레메트리 + 알림) ──
   useEffect(() => {
     getAmrs().then((a) => { snaps.current = { ...snaps.current, ...a }; setAmrs({ ...snaps.current }); }).catch(() => {});
-    const es = new EventSource(`${API_BASE}/api/stream`, { withCredentials: true });
+    const es = openStream("/api/stream");
     es.onopen = () => setLive(true);
     es.onerror = () => setLive(false);
     es.onmessage = (e) => {
@@ -73,7 +73,7 @@ export default function ConsolePage() {
         if (b.msgTimes.length > 100) b.msgTimes.shift();
       } catch {}
     };
-    const ea = new EventSource(`${API_BASE}/api/alerts`, { withCredentials: true });
+    const ea = openStream("/api/alerts");
     ea.onmessage = (e) => { try { setAlerts((p) => [{ ...JSON.parse(e.data) }, ...p].slice(0, 50)); } catch {} };
     // 5Hz: 맵(amrs state) + 차트(setTick) 동시 갱신
     const t = setInterval(() => { setAmrs({ ...snaps.current }); setTick((x) => x + 1); }, 200);
